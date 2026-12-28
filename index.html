@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>サッカー試合分析</title>
 <meta name="claude:search" content="サッカーの試合映像を見ながらプレーを記録し、選手別スタッツ、プレーの選択、攻めたサイドと攻められたサイドを集計するアプリ。暗いスレート色の画面で、ピッチ図をなぞって位置を入れる。開いた動画から選手を自動で見つけ、ユニフォームの色でチームを分ける。結果はPDFレポートとCSVで書き出せる。見たいプレーの連続再生、試合の流れグラフ、シーズン集計がある。自チームの全員を一度登録し、試合ごとに先発とベンチを選ぶ。試合分析ツール、タグ付け、スタッツ記録、soccer match analysis, video tagging.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Geist:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap">
@@ -320,7 +320,7 @@ function setPos(x){x=Math.max(0,x);if(kind==='f'){if(v.readyState>=1){v.currentT
 function play(){if(kind==='f')v.play().catch(()=>{});else if(kind==='y')ytp?.playVideo?.();else if(!run){st=performance.now();run=true}tick()}
 function pause(){if(kind==='f')v.pause();else if(kind==='y')ytp?.pauseVideo?.();else if(run){cb[part]=pos();run=false}tick()}
 function loadYT(id,t){if(!ytReady)ytReady=new Promise(ok=>{window.onYouTubeIframeAPIReady=ok;const x=document.createElement('script');x.src='https://www.youtube.com/iframe_api';x.onerror=()=>{ytFail('YouTubeに接続できませんでした。')};document.head.append(x)});
-  pendT=t;ytReady.then(()=>{if(kind!=='y')return;if(ytp?.cueVideoById){ytV=id;ytp.cueVideoById({videoId:id,startSeconds:pendT||0});pendT=null;return}if(ytp)return;$('ytw').innerHTML='<div id="yti"></div>';ytV=id;ytp=new YT.Player('yti',{width:'100%',height:'100%',videoId:id,playerVars:{playsinline:1,rel:0,start:Math.floor(pendT||0)},events:{onReady(){if(pendT!=null)ytp.seekTo(pendT,true);pendT=null;ytp.setPlaybackRate(rate);if(pl&&!pl.done)ytp.playVideo()},onError(){ytFail('この動画は、ここでは再生できませんでした。')}}})})}
+  pendT=t;ytReady.then(()=>{if(kind!=='y')return;if(ytp?.cueVideoById){ytV=id;ytp.cueVideoById({videoId:id,startSeconds:pendT||0});pendT=null;return}if(ytp)return;$('ytw').innerHTML='<div id="yti"></div>';ytV=id;ytp=new YT.Player('yti',{width:'100%',height:'100%',videoId:id,playerVars:{playsinline:1,rel:0,origin:location.origin,start:Math.floor(pendT||0)},events:{onReady(){if(pendT!=null)ytp.seekTo(pendT,true);pendT=null;ytp.setPlaybackRate(rate);if(pl&&!pl.done)ytp.playVideo()},onError(e){const c=e?.data;ytFail((c===101||c===150?'この動画は、投稿者がYouTube以外での再生を止めています。':c===100?'この動画は見つからないか、非公開です。':c===2?'YouTubeのリンクが正しくないようです。':'この動画は、ここでは再生できませんでした。')+`（番号${c}）`)}}})})}
 function ytFail(m){if(kind!=='y')return;$('ytw').innerHTML='';ytp=null;ytBad[part]=1;use(part,0);$('swNote').textContent=m+' 別の画面で開くか、動画ファイルを使ってください。'}
 const ytBad={};
 function use(p,t){if(run){cb[part]=pos();run=false}if(kind==='f')v.pause();if(kind==='y')ytp?.pauseVideo?.();part=p;const f=files[p],y=canYT&&!ytBad[p]&&ytId(p);kind=f?'f':y?'y':'c';const x=t??cb[p]??0;
