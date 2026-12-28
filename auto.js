@@ -3,13 +3,25 @@ window.Auto = (() => {
   const B = 'http://localhost:11434', N = 10, GAP = .8, WIN = N * GAP, W = 896;
   const ACT = {shot: ['goal', 'on', 'off', 'blk'], pass: ['ok', 'ng'], cross: ['ok', 'ng'], drib: ['ok', 'ng'], win: ['ok'], miss: [null], block: [null], clear: [null], air: ['ok', 'ng'], duel: ['ok', 'ng'], foul: [null], save: [null]};
   const err = (code, msg) => Object.assign(Error(msg || code), {code});
-  const local = (path, o = {}) => fetch(B + path, {...o, targetAddressSpace: 'loopback'});
+  // 古いブラウザは targetAddressSpace: 'loopback' を知らずに失敗するので、だめなら付けずに試す
+  let plain = false;
+  const local = async (path, o = {}) => {
+    if (!plain) try { return await fetch(B + path, {...o, targetAddressSpace: 'loopback'}); } catch (e) { if (o.signal?.aborted) throw e; }
+    const x = await fetch(B + path, o); plain = true; return x;
+  };
+  const perm = async () => {
+    for (const name of ['loopback-network', 'local-network-access', 'local-network']) try { return (await navigator.permissions.query({name})).state; } catch {}
+    return null;
+  };
   const post = (path, body, signal) => local(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body), signal});
 
   // つながるか、画像を読めるAIが入っているかを調べる。インターネット側で動くモデルは候補に入れない。
   async function check() {
     let r;
-    try { r = await local('/api/tags'); } catch {
+    const sg = AbortSignal.timeout(90000);
+    try { r = await local('/api/tags', {signal: sg}); } catch {
+      if (sg.aborted) return {state: 'slow'};
+      if (await perm() === 'denied') return {state: 'denied'};
       try { await local('/', {mode: 'no-cors'}); return {state: 'origin'}; } catch { return {state: 'off'}; }
     }
     if (r.status === 403) return {state: 'origin'};
@@ -133,5 +145,5 @@ playing: false if the match is stopped or not shown. attack: the side of the pic
       return {bad};
     } catch (e) { if (sg.aborted) throw err('cancelled'); throw e; } finally { v.close(); }
   }
-  return {run, check, clean};
+  return {run, check, clean, perm};
 })();
