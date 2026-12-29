@@ -31,6 +31,11 @@ window.Report = (() => {
       for (const r of T.rows) { if (y > PH - 60) { p = page(d, '選手別スタッツ'); out.push(p); y = 66; head(1); } r.forEach((v, i) => p.t(v, i ? X[i] : M, y + 14, 10, {w: i ? 400 : 700, a: i ? 'right' : 'left', max: i ? 0 : 100})); y += 20; p.line(y); }
       y += 34;
     }
+    if (d.gk?.length) {
+      if (y > PH - 90 - d.gk.length * 20) { p = page(d, 'GKスタッツ'); out.push(p); y = 66; }
+      const G = [M, 190, 256, 300, 350, 414, 472, PW - M]; p.t('GKスタッツ', M, y, 14, {w: 700}); y += 20; d.gkCols.forEach((h, i) => p.t(h, G[i], y, 8.5, {c: SUB, a: i ? 'right' : 'left'})); y += 6; p.line(y);
+      for (const [c, ...r] of d.gk) { r.forEach((v, i) => p.t(v, G[i], y + 14, 10, {w: i ? 400 : 700, c: i ? INK : c, a: i ? 'right' : 'left', max: i ? 0 : 110})); y += 20; p.line(y); }
+    }
     // 位置図
     p = page(d, 'プレーの位置'); out.push(p); y = 62; const w = (IW - 16) / 2;
     for (const [n, a, b] of d.maps) { p.t(n, M, y, 13, {w: 700}); y += 14; p.t(`${d.a}　${a.n}件`, M, y + 4, 9.5, {c: CA, max: w}); p.t(`${d.b}　${b.n}件`, M + w + 16, y + 4, 9.5, {c: CB, max: w}); await put(p, a.svg, M, y + 10, w); y = await put(p, b.svg, M + w + 16, y + 10, w) + 28; }
