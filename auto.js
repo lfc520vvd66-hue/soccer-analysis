@@ -1,7 +1,7 @@
 // AIで自動記録: このパソコンの中で動くOllamaにだけ、動画から切り出した静止画を渡す。外のサーバーには送らない。
 window.Auto = (() => {
   const B = 'http://localhost:11434', N = 10, GAP = .8, WIN = N * GAP, W = 1280;
-  let ctx = 12288; // 一度に読める量。足りないと言われたら、その場で増やす
+  let ctx = 14336; // 一度に読める量。足りないと言われたら、その場で増やす
   const ACT = {shot: ['goal', 'on', 'off', 'blk'], pass: ['ok', 'ng'], cross: ['ok', 'ng'], drib: ['ok', 'ng'], win: ['ok'], miss: [null], block: [null], clear: [null], air: ['ok', 'ng'], duel: ['ok', 'ng'], foul: [null], save: [null]};
   const err = (code, msg) => Object.assign(Error(msg || code), {code});
   // 古いブラウザは targetAddressSpace: 'loopback' を知らずに失敗するので、だめなら付けずに試す
@@ -64,10 +64,10 @@ window.Auto = (() => {
     playing: {type: 'boolean'},
     attack: {type: 'string', enum: ['right', 'left', 'unknown']},
     kickoff: {type: 'boolean'},
-    events: {type: 'array', maxItems: 6, items: {type: 'object', required: ['frame', 'team', 'action', 'result', 'number', 'x', 'y', 'confidence'], properties: {
+    events: {type: 'array', maxItems: 6, items: {type: 'object', required: ['frame', 'team', 'action', 'result', 'number', 'x', 'y', 'confidence', 'note'], properties: {
       frame: {type: 'integer'}, team: {type: 'string', enum: ['us', 'them']}, action: {type: 'string'},
       result: {type: 'string', enum: ['goal', 'on', 'off', 'blk', 'ok', 'ng', 'none']}, number: {type: 'string'},
-      x: {type: 'integer'}, y: {type: 'integer'}, confidence: {type: 'string', enum: ['high', 'medium', 'low']}}}}}};
+      x: {type: 'integer'}, y: {type: 'integer'}, confidence: {type: 'string', enum: ['high', 'medium', 'low']}, note: {type: 'string'}}}}}};
   const CHECK = {type: 'object', required: ['shot', 'goal'], properties: {shot: {type: 'boolean'}, goal: {type: 'boolean'}}};
 
   function prompt(o) {
@@ -87,7 +87,7 @@ block = defender blocks a shot; none
 clear = defender clears the danger; none
 foul = player who commits a foul; none
 save = goalkeeper saves; none
-frame: the image number where it happens. number: the player's shirt number if you can read it, else "". x: 0 (left edge of the pitch) to 100 (right edge). y: 0 (far side) to 100 (near side). confidence: high only when it is plain to see.
+frame: the image number where it happens. number: the player's shirt number if you can read it, else "". x: 0 (left edge of the pitch) to 100 (right edge). y: 0 (far side) to 100 (near side). confidence: high only when it is plain to see. note: one short phrase in natural Japanese, at most 25 characters, saying how the play happened, using only what is visible in the frames (for example 縦パスを読んで前で奪う). No names, no numbers, no guesses about intentions; "" if there is nothing to add.
 playing: false if the match is stopped or not shown. attack: the side of the picture "us" attacks. kickoff: true only if the ball is kicked off from the centre spot with both teams in their own halves.`;
   }
 
@@ -95,7 +95,7 @@ playing: false if the match is stopped or not shown. attack: the side of the pic
     let r;
     try {
       r = await post('/api/chat', {model: o.model.name, stream: false, keep_alive: '10m', format: schema, ...(o.model.think ? {think: false} : {}),
-        options: {temperature: 0, num_ctx: ctx, num_predict: 700}, messages: [{role: 'user', content: text, images}]}, sg);
+        options: {temperature: 0, num_ctx: ctx, num_predict: 1000}, messages: [{role: 'user', content: text, images}]}, sg);
     } catch (e) { throw err(sg?.aborted ? 'cancelled' : 'off'); }
     const j = await r.json().catch(() => ({}));
     const over = !r.ok && /exceed|context/i.test(j.error?.message || j.error || '') && String(j.error?.message || j.error).match(/\((\d+) tokens\)/);
@@ -115,7 +115,9 @@ playing: false if the match is stopped or not shown. attack: the side of the pic
       let no = String(e.number ?? '').replace(/\D/g, '').replace(/^0+/, '');
       if (!no || no.length > 2 || (e.team === 'us' && nums.size && !nums.has(no))) no = '?';
       const p = [e.x, e.y].every(v => typeof v === 'number' && v >= 0 && v <= 100) ? [e.x / 100, e.y / 100] : [null, null];
-      out.push({s: a + (f - 1) * GAP, team: e.team === 'us' ? 'a' : 'b', no, act: e.action, res, x: p[0], y: p[1], cf});
+      let note = String(e.note ?? '').replace(/\s+/g, ' ').trim();
+      if (!/[ぁ-んァ-ヶ一-龠]/.test(note) || /[0-9０-９]/.test(note) || note.length > 40) note = '';
+      out.push({note, s: a + (f - 1) * GAP, team: e.team === 'us' ? 'a' : 'b', no, act: e.action, res, x: p[0], y: p[1], cf});
     }
     return out;
   }
