@@ -45,7 +45,7 @@
 
   // 動きの足し算（T: 時刻, D: そのときまでの動きの合計, K: 信用できるか）→ 0〜1の位置
   function place(T, D, K) {
-    const n = T.length, out = new Float32Array(n), SP = 240; if (!n) return {x: out, span: 0};
+    const n = T.length, out = new Float32Array(n), raw = new Float32Array(n), SP = 240; if (!n) return {x: out, raw, span: 0};
     const q = (a, p) => a[Math.min(a.length - 1, Math.max(0, Math.round(p * (a.length - 1))))];
     const spans = [], marks = []; let i0 = 0, i1 = 0;
     for (let c = T[0]; c <= T[n - 1] + 30; c += 30) {
@@ -53,15 +53,15 @@
       const w = Array.from(D.subarray(i0, i1)).filter((_, i) => i % 2 === 0).sort((a, b) => a - b); if (w.length < 8) continue;
       marks.push([c, q(w, .03), q(w, .97)]); spans.push(q(w, .97) - q(w, .03));
     }
-    if (!marks.length) return {x: out, span: 0};
+    if (!marks.length) return {x: out, raw, span: 0};
     const S = q([...spans].sort((a, b) => a - b), .7);   // ふだんの振れ幅。片側だけで試合が進む時間帯に、幅を狭く見積もらないため
     const L = marks.map(([c, lo, hi]) => { const m = (lo + hi) / 2, s = Math.max(hi - lo, S * .8); return [c, m, s]; });
     // 片側に寄った時間帯は、前後の時間帯の中心も参考にする
     for (let i = 0; i < n; i++) {
       let k = 0; while (k < L.length - 1 && L[k + 1][0] < T[i]) k++; const a = L[k], b = L[Math.min(L.length - 1, k + 1)], f = b[0] > a[0] ? Math.min(1, Math.max(0, (T[i] - a[0]) / (b[0] - a[0]))) : 0;
-      out[i] = Math.min(1, Math.max(0, (D[i] - (a[1] * (1 - f) + b[1] * f)) / (a[2] * (1 - f) + b[2] * f) + .5));
+      raw[i] = (D[i] - (a[1] * (1 - f) + b[1] * f)) / (a[2] * (1 - f) + b[2] * f) + .5; out[i] = Math.min(1, Math.max(0, raw[i]));
     }
-    return {x: out, span: S};
+    return {x: out, raw, span: S};
   }
 
   // 0〜1の位置 → ゴール前の場面と、攻める向きが変わった場面
@@ -159,9 +159,10 @@
 
   async function run(o) {
     let wh = null; try { o.step('sound', 0); wh = await sound(o); } catch (e) { if (e.code === 'cancelled') throw e; console.warn('sound', e); }
-    const m = await motion(o), p = place(m.T, m.D, m.K), s = scenes(m.T, p.x);
-    const line = []; let i = 0; for (let t = o.from; t < o.to; t += 2) { while (i < m.T.length - 1 && m.T[i] < t) i++; line.push(m.T.length ? Math.round(s.s[i] * 35).toString(36) : '-'); }
-    return {front: s.front, turn: s.turn, whistle: wh, span: p.span, bad: m.bad, line: line.join(''), n: m.T.length};
+    const m = await motion(o), p = place(m.T, m.D, m.K), u = [];
+    // 0.5秒ごとの位置（1000倍した整数）。あとからゴールの位置に合わせ直せるように、範囲の外もそのまま残す
+    let i = 0; for (let t = o.from; t < o.to; t += .5) { while (i < m.T.length - 1 && m.T[i] < t) i++; u.push(m.T.length ? Math.round(p.raw[i] * 1000) : 500); }
+    return {u, whistle: wh, span: p.span, bad: m.bad, n: m.T.length};
   }
   root.Cam = {run, prep, shift, place, scenes, whistles, mp4Audio, adts, W, H};
 })(typeof window === 'undefined' ? globalThis : window);

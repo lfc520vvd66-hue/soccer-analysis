@@ -1,5 +1,5 @@
 // 一度開けば、電波がなくても使えるようにする
-const C='sma-17',F=['./','index.html','tailwind.css','det.js','report.js','motion.js','icon.png','icon-192.png','apple-touch-icon.png','reel.js','cam.js','manifest.webmanifest','det/ort.webgpu.min.js'];
+const C='sma-18',F=['./','index.html','tailwind.css','det.js','report.js','motion.js','icon.png','icon-192.png','apple-touch-icon.png','reel.js','cam.js','manifest.webmanifest','det/ort.webgpu.min.js'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(F)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin)return;
