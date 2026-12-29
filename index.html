@@ -156,7 +156,7 @@ body.lst:not(.watch) #rec>.inp>*:not(#recSw):not(#lstB):not(#aiCard):not(#calB),
 <div class="edit" id="lastB"><h3>直前の記録</h3><div id="last"></div></div>
 </div><div class="stackv inp">
 <div class="seg" id="recSw" role="group" aria-label="記録画面の切り替え"><button data-rm="lst">場面の一覧</button><button data-rm="man">手で記録</button></div>
-<div id="calB" class="edit" hidden><p><b id="calT"></b></p><p class="sub" id="calN"></p><div class="row"><button class="go" id="calY">映っている</button><button id="calX">映っていない</button></div></div>
+<div id="calB" class="edit" hidden><p><b id="calT"></b></p><p class="sub" id="calN"></p><div class="row"><button class="go" id="calY">来ている</button><button id="calX">来ていない</button></div></div>
 <div id="lstB"><div id="evC" role="group" aria-label="場面を絞る"></div><div id="evL"></div></div>
 <div id="cropBox" hidden><canvas id="crop"></canvas><p id="cropT" class="sub"></p></div>
 <div class="gl"><h3>だれが</h3><span id="gWho"></span></div><div class="row team" id="team"></div><div class="nums" id="nums"></div>
@@ -481,7 +481,7 @@ $('aiGo').onclick=async()=>{const f=files[aiP],my=mid,p=aiP,off=two()&&p===2?V2:
   try{const z=await Cam.run({file:f,from,to,signal:aiC.signal,step(k,x){if(k==='sound'){bar.style.width=x*10+'%';$('aiNote').textContent='笛の音を探しています…';return}aiT0=aiT0||performance.now();bar.style.width=10+x.done*90+'%';const el=(performance.now()-aiT0)/1000,rest=x.done>.02?Math.ceil(el/x.done*(1-x.done)/60):0;$('aiNote').textContent=`${fmt(x.at)} あたりを見ています。${rest?`残り約${rest}分。`:''}この画面を開いたままにしてください。`}});
     if(mid!==my)throw Object.assign(Error(),{code:'cancelled'});const still=z.span<60;dropDrafts(e=>e.t>=off+from&&e.t<off+to);
     addDrafts((z.whistle||[]).map(w=>({...SB,t:+(off+w.t).toFixed(1),team:'a',k:'whis',ai:null,why:w.n>=3||w.d>1.4?'long':null})),batch);if(!still){setM({['cam'+p]:{f:from,u:z.u,s:null,l:null,r:null,b:batch}});cal={p,step:0}}ok=true;got=still?0:1;
-    msg=`${fmt(from)}〜${fmt(to)}を調べ終わりました（${Math.max(1,Math.round((performance.now()-t0)/60000))}分）。`+(still?'カメラの左右の動きがほとんどなく、ゴール前の場面は探せませんでした。':'あと2つ、ゴールが映っているかを答えると、候補が出ます。')+(z.bad>.25?'画面の切り替わりや手ぶれが多く、場所の見積もりがずれているかもしれません。':'')}
+    msg=`${fmt(from)}〜${fmt(to)}を調べ終わりました（${Math.max(1,Math.round((performance.now()-t0)/60000))}分）。`+(still?'カメラの左右の動きがほとんどなく、ゴール前の場面は探せませんでした。':'あと2つ、プレーがゴール前まで来ているかを答えると、候補が出ます。')+(z.bad>.25?'画面の切り替わりや手ぶれが多く、場所の見積もりがずれているかもしれません。':'')}
   catch(e){console.error(e.code||e);msg=e.code==='cancelled'?'止めました。':AIE[e.code]||'途中で止まりました。もう一度お試しください。'}
   aiC=null;try{await wk?.release()}catch{}if(ok)bar.style.width='100%';$('aiNote').textContent=msg;$('aiSee').hidden=!got;$('aiSee').textContent='ゴールの位置を合わせる';$('aiRun').firstElementChild.hidden=true;$('aiUndo').hidden=!ok;$('aiClose').textContent='閉じる';$('aiGo').hidden=false;$('aiGo').textContent='続ける';$('aiGo').dataset.next=1;if(ok)recMode('lst')};
 {const go=$('aiGo').onclick;$('aiGo').onclick=()=>{if($('aiGo').dataset.next){delete $('aiGo').dataset.next;$('aiGo').textContent='はじめる';$('aiForm').hidden=false;$('aiRun').hidden=$('aiSee').hidden=$('aiUndo').hidden=true;return aiForm()}return go()}}
@@ -493,10 +493,10 @@ const SB={no:'?',act:'scene',res:null,x:null,y:null,x2:null,y2:null,alt:null,why
 const camEnd=(c,s)=>{let k=0;const m=i=>{let a=0;for(let j=-3;j<=3;j++)a+=c.u[Math.min(c.u.length-1,Math.max(0,i+j))];return a/7};for(let i=1;i<c.u.length;i++)if(s?m(i)>m(k):m(i)<m(k))k=i;return k};
 const camX=c=>{const lo=c.l??0,hi=c.r??1000,w=Math.max(150,hi-lo);return Float32Array.from(c.u,u=>Math.min(1,Math.max(0,(u-lo)/w*.9+.05)))};
 function calGo(){if(!cal||!M?.['cam'+cal.p]?.u)return drawCal();const c=M['cam'+cal.p];pause();seek(camOff(cal.p)+camT(c,camEnd(c,cal.step)));drawCal();if(phone.matches)scrollTo({top:0})}
-function drawCal(){const on=!!(cal&&M?.['cam'+cal.p]?.u);$('calB').hidden=!on;document.body.classList.toggle('cal',on);if(!on)return;const s=cal.step?'右':'左';$('calT').textContent=`${s}のゴールは映っていますか？（${cal.step+1}/2）`;$('calN').textContent=`いま、カメラがいちばん${s}を向いた場面です。違う場面なら、動画を${s}のゴールが映る所まで動かしてから「映っている」を押してください。`}
+function drawCal(){const on=!!(cal&&M?.['cam'+cal.p]?.u);$('calB').hidden=!on;document.body.classList.toggle('cal',on);if(!on)return;$('calY').parentElement.hidden=false;const s=cal.step?'右':'左';$('calT').textContent=`プレーは、${s}のゴール前まで来ていますか？（${cal.step+1}/2）`;$('calN').textContent=`いま、カメラがいちばん${s}を向いた場面です。ゴールが遠くに見えるだけなら「来ていない」を押してください。ほかにゴール前まで来た場面があれば、そこまで動画を動かしてから「来ている」を押します。`}
 function calSet(yes){const c=M['cam'+cal.p],e=camEnd(c,cal.step),i=Math.min(c.u.length-1,Math.max(0,Math.round((vt(now())-c.f)*2))),lo=c.u[camEnd(c,0)],hi=c.u[camEnd(c,1)],w=Math.max(200,hi-lo);const v2=yes?c.u[vt(now())>=c.f&&vt(now())<=c.f+c.u.length/2?i:e]:cal.step?hi+Math.round(w*.4):lo-Math.round(w*.4);
-  const swap=cal.step&&v2<=(c.l??lo)+100;if(swap){$('calN').textContent='左のゴールより左の場面になっています。右のゴールが映る所まで動かしてから押してください。';return}
-  setM({['cam'+cal.p]:cal.step?{r:v2,rn:yes?null:1}:{l:v2,ln:yes?null:1}});if(!cal.step){cal.step=1;calGo()}else{const p=cal.p;cal=null;const n=camBuild(p);drawCal();render();const L=drafts();if(L.length)openScenes(L,'見つけた候補');else $('aiCardT').textContent=n?'':'ゴール前まで行った場面は見つかりませんでした。'}}
+  const swap=cal.step&&v2<=(c.l??lo)+100;if(swap){$('calN').textContent='左のゴール前より左の場面になっています。右のゴール前まで動かしてから押してください。';return}
+  setM({['cam'+cal.p]:cal.step?{r:v2,rn:yes?null:1}:{l:v2,ln:yes?null:1}});if(!cal.step){cal.step=1;calGo()}else{const p=cal.p;cal=null;const n=camBuild(p);drawCal();render();const L=drafts();if(L.length)openScenes(L,'見つけた候補');else{recMode('lst');$('calB').hidden=false;$('calT').textContent='ゴール前まで行った場面はありませんでした。';$('calN').textContent='笛と攻守の入れ替わりは、一覧で見られます。';$('calY').parentElement.hidden=true}}}
 $('calY').onclick=()=>calSet(true);$('calX').onclick=()=>calSet(false);
 /* 位置から、ゴール前と攻守の入れ替わりの候補を作る */
 function camBuild(p){const c=M['cam'+p],off=camOff(p),T=Float32Array.from(c.u,(_,i)=>camT(c,i)),z=Cam.scenes(T,camX(c)),own=t=>right(off+t),L=[],end=c.f+c.u.length/2,known=evs(1).filter(e=>!e.ai&&['shot','cross'].includes(e.act)).map(e=>e.t-off),k0=p===2&&two()?(M.k2!=null?vt(M.k2):0):M.k1||0;
