@@ -60,21 +60,24 @@ window.Auto = (() => {
     };
   }
 
-  const SCHEMA = {type: 'object', required: ['playing', 'attack', 'kickoff', 'events'], properties: {
-    playing: {type: 'boolean'},
+  const schema = acts => ({type: 'object', required: ['scene', 'view', 'ball', 'attack', 'kickoff', 'events'], properties: {
+    scene: {type: 'string'},
+    view: {type: 'string', enum: ['play', 'stopped', 'not_match']},
+    ball: {type: 'string', enum: ['left_goal', 'left', 'middle', 'right', 'right_goal', 'unseen']},
     attack: {type: 'string', enum: ['right', 'left', 'unknown']},
     kickoff: {type: 'boolean'},
     events: {type: 'array', maxItems: 6, items: {type: 'object', required: ['frame', 'team', 'action', 'result', 'number', 'x', 'y', 'confidence', 'note'], properties: {
-      frame: {type: 'integer'}, team: {type: 'string', enum: ['us', 'them']}, action: {type: 'string'},
+      frame: {type: 'integer'}, team: {type: 'string', enum: ['us', 'them', 'unsure']}, action: {type: 'string', enum: acts},
       result: {type: 'string', enum: ['goal', 'on', 'off', 'blk', 'ok', 'ng', 'none']}, number: {type: 'string'},
-      x: {type: 'integer'}, y: {type: 'integer'}, confidence: {type: 'string', enum: ['high', 'medium', 'low']}, note: {type: 'string'}}}}}};
+      x: {type: 'integer'}, y: {type: 'integer'}, confidence: {type: 'string', enum: ['high', 'medium', 'low']}, note: {type: 'string'}}}}}});
   const CHECK = {type: 'object', required: ['shot', 'goal'], properties: {shot: {type: 'boolean'}, goal: {type: 'boolean'}}};
 
   function prompt(o) {
     const p = o.passes;
     return `These ${N} images are consecutive frames (1 to ${N}) of a football (soccer) match, ${GAP} seconds apart.
 Team "us" wears ${o.kit}${o.gk ? ` (goalkeeper: ${o.gk})` : ''}. Team "them" is the other team. Ignore the referee, substitutes and spectators.
-List only the events you can clearly see happening between these frames. Most clips contain no event or one: then return an empty list or one item. Never guess.
+A coach will check your answer afterwards, so do report likely events and mark them "low" when you are not sure. Do not report things that are not in the pictures.
+First fill scene: one short Japanese sentence (at most 40 characters) saying what happens from frame 1 to ${N}: where the ball is, who has it, how it changes. Then use it to fill events. Look especially for: possession changing from one team to the other (win / miss), a kick towards goal, a ball into the penalty area, a one-on-one. In open play there is usually at least one such event in ${WIN} seconds. If nothing like that happens, return an empty list.
 Actions:
 shot = kick at goal; result goal / on (saved) / off (missed) / blk (blocked)
 cross = ball from the wing into the penalty area; ok / ng
@@ -88,7 +91,7 @@ clear = defender clears the danger; none
 foul = player who commits a foul; none
 save = goalkeeper saves; none
 frame: the image number where it happens. number: the player's shirt number if you can read it, else "". x: 0 (left edge of the pitch) to 100 (right edge). y: 0 (far side) to 100 (near side). confidence: high only when it is plain to see. note: one short phrase in natural Japanese, at most 25 characters, saying how the play happened, using only what is visible in the frames (for example 縦パスを読んで前で奪う). No names, no numbers, no guesses about intentions; "" if there is nothing to add.
-playing: false if the match is stopped or not shown. attack: the side of the picture "us" attacks. kickoff: true only if the ball is kicked off from the centre spot with both teams in their own halves.`;
+view: play = the match is going on; stopped = players on the pitch but play is stopped; not_match = warm-up, line-up, crowd, title screen. ball: left_goal / right_goal = in or near the penalty area on that side of the pitch; unseen if you cannot tell. attack: the side of the picture "us" attacks. kickoff: true only if the ball is kicked off from the centre spot with both teams in their own halves.`;
   }
 
   async function ask(o, images, text, schema, sg) {
@@ -106,18 +109,17 @@ playing: false if the match is stopped or not shown. attack: the side of the pic
 
   function clean(d, a, o) {
     const nums = new Set(o.numbers), out = [];
-    if (d.playing === false) return out;
     for (const e of Array.isArray(d.events) ? d.events : []) {
       const r = ACT[e.action], f = Number(e.frame);
-      if (!r || !(f >= 1 && f <= N) || !['us', 'them'].includes(e.team) || (e.action === 'pass' && !o.passes)) continue;
-      let res = r[0] === null ? null : r.includes(e.result) ? e.result : e.action === 'win' ? 'ok' : undefined, cf = {high: 'h', medium: 'm'}[e.confidence] || 'l';
+      if (!r || !(f >= 1 && f <= N) || !['us', 'them', 'unsure'].includes(e.team) || (e.action === 'pass' && !o.passes)) continue;
+      let res = r[0] === null ? null : r.includes(e.result) ? e.result : e.action === 'win' ? 'ok' : undefined, cf = d.view === 'not_match' || e.team === 'unsure' ? 'l' : {high: 'h', medium: 'm'}[e.confidence] || 'l';
       if (res === undefined) { res = e.action === 'shot' ? 'off' : 'ng'; cf = 'l'; }
       let no = String(e.number ?? '').replace(/\D/g, '').replace(/^0+/, '');
       if (!no || no.length > 2 || (e.team === 'us' && nums.size && !nums.has(no))) no = '?';
       const p = [e.x, e.y].every(v => typeof v === 'number' && v >= 0 && v <= 100) ? [e.x / 100, e.y / 100] : [null, null];
       let note = String(e.note ?? '').replace(/\s+/g, ' ').trim();
       if (!/[ぁ-んァ-ヶ一-龠]/.test(note) || /[0-9０-９]/.test(note) || note.length > 40) note = '';
-      out.push({note, s: a + (f - 1) * GAP, team: e.team === 'us' ? 'a' : 'b', no, act: e.action, res, x: p[0], y: p[1], cf});
+      out.push({note, s: a + (f - 1) * GAP, team: e.team === 'them' ? 'b' : 'a', no, act: e.action, res, x: p[0], y: p[1], cf});
     }
     return out;
   }
@@ -128,13 +130,19 @@ playing: false if the match is stopped or not shown. attack: the side of the pic
     let bad = 0; o.step('load');
     const v = await opener(o.file);
     try {
-      const text = prompt(o), total = o.to - o.from;
+      const text = prompt(o), total = o.to - o.from, SC = schema(Object.keys(ACT).filter(k => o.passes || k !== 'pass'));
+      let near = -99;
       for (let a = o.from; a < o.to - 1; a += WIN) {
         const im = [];
         for (let i = 0; i < N; i++) { stop(); im.push(await v.shot(a + i * GAP)); }
-        const b = Math.min(o.to, a + WIN), d = await ask(o, im, text, SCHEMA, sg);
+        const b = Math.min(o.to, a + WIN), d = await ask(o, im, text, SC, sg);
         let list = [];
         if (d) list = clean(d, a, o); else bad += b - a;
+        const scene = String(d?.scene || '').replace(/\s+/g, ' ').trim().slice(0, 60), front = /_goal$/.test(d?.ball) && d.view === 'play';
+        o.log?.({a, view: d?.view || 'unread', ball: d?.ball, scene, raw: (d?.events || []).map(e => `${e.team}/${e.action}/${e.result}/${e.confidence}`), kept: list.length});
+        // プレーを決めきれなくても、ゴール前の場面は見返せるように残す
+        if (front && !list.length && a - near > 20) list.push({note: /[ぁ-んァ-ヶ一-龠]/.test(scene) ? scene : '', s: a + WIN / 2, team: 'a', no: '?', act: 'scene', res: null, x: null, y: null, cf: 'l'});
+        if (front) near = a;
         // シュートだけは、前後を細かく見直す
         for (const e of list) if (e.act === 'shot') {
           const q = [];
@@ -144,7 +152,7 @@ playing: false if the match is stopped or not shown. attack: the side of the pic
           if (e.res === 'goal' && !c?.goal) { e.res = 'on'; e.cf = 'l'; }
         }
         stop();
-        o.found({list, kickoff: d?.kickoff && d.playing !== false ? a : null, attack: d?.attack, to: b});
+        o.found({list, kickoff: d?.kickoff && d.view === 'play' ? a : null, attack: d?.attack, to: b});
         o.step('look', {done: Math.min(1, (b - o.from) / total), at: b});
       }
       return {bad};
