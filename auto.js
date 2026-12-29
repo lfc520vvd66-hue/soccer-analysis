@@ -1,6 +1,7 @@
 // AIで自動記録: このパソコンの中で動くOllamaにだけ、動画から切り出した静止画を渡す。外のサーバーには送らない。
 window.Auto = (() => {
-  const B = 'http://localhost:11434', N = 10, GAP = .8, WIN = N * GAP, W = 896;
+  const B = 'http://localhost:11434', N = 10, GAP = .8, WIN = N * GAP, W = 1280;
+  let ctx = 12288; // 一度に読める量。足りないと言われたら、その場で増やす
   const ACT = {shot: ['goal', 'on', 'off', 'blk'], pass: ['ok', 'ng'], cross: ['ok', 'ng'], drib: ['ok', 'ng'], win: ['ok'], miss: [null], block: [null], clear: [null], air: ['ok', 'ng'], duel: ['ok', 'ng'], foul: [null], save: [null]};
   const err = (code, msg) => Object.assign(Error(msg || code), {code});
   // 古いブラウザは targetAddressSpace: 'loopback' を知らずに失敗するので、だめなら付けずに試す
@@ -94,9 +95,11 @@ playing: false if the match is stopped or not shown. attack: the side of the pic
     let r;
     try {
       r = await post('/api/chat', {model: o.model.name, stream: false, keep_alive: '10m', format: schema, ...(o.model.think ? {think: false} : {}),
-        options: {temperature: 0, num_ctx: 8192, num_predict: 700}, messages: [{role: 'user', content: text, images}]}, sg);
+        options: {temperature: 0, num_ctx: ctx, num_predict: 700}, messages: [{role: 'user', content: text, images}]}, sg);
     } catch (e) { throw err(sg?.aborted ? 'cancelled' : 'off'); }
     const j = await r.json().catch(() => ({}));
+    const over = !r.ok && /exceed|context/i.test(j.error?.message || j.error || '') && String(j.error?.message || j.error).match(/\((\d+) tokens\)/);
+    if (over && ctx < 32768) { ctx = Math.min(32768, Math.max(ctx + 2048, Math.ceil((+over[1] + 1200) / 2048) * 2048)); return ask(o, images, text, schema, sg); }
     if (!r.ok) throw err(r.status === 404 ? 'model' : /memory|alloc/i.test(j.error || '') ? 'mem' : 'bad', j.error);
     try { return JSON.parse(j.message.content); } catch { return null; }
   }
